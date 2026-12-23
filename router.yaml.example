@@ -1,0 +1,87 @@
+# Copy to router.yaml and edit. router.yaml is ignored by git.
+
+listen:
+  host: "127.0.0.1"          # "0.0.0.0" lets other machines in. There is no login: private networks only.
+  port: 11435                # not 11434, so it can run beside a real Ollama
+
+# Used by any model that does not name an engine.
+llama_server_bin: "/path/to/llama.cpp/build/bin/llama-server"
+
+# Optional: named llama-server builds.
+engines:
+  stock:
+    bin: "/path/to/llama.cpp/build/bin/llama-server"
+    description: "upstream llama.cpp"
+
+models:
+  chat:                                  # one model split over two cards
+    gguf: "/path/to/models/chat-model.gguf"
+    port: 18001
+    engine: stock
+    ctx_size: 16384
+    cuda_visible_devices: "0,1"
+    split_mode: layer
+    preload: true
+    jinja: true
+
+  worker-a:                              # two copies of one model, one per card
+    gguf: "/path/to/models/worker-model.gguf"
+    port: 18002
+    ctx_size: 8192
+    cuda_visible_devices: "0"
+
+  worker-b:
+    gguf: "/path/to/models/worker-model.gguf"
+    port: 18003
+    ctx_size: 8192
+    cuda_visible_devices: "1"
+
+  coder:
+    gguf: "/path/to/models/coding-model.gguf"
+    port: 18004
+    ctx_size: 32768
+    cuda_visible_devices: "0,1"
+    idle_timeout_seconds: 1800
+
+  embed:                                 # embeddings on the CPU
+    gguf: "/path/to/models/embedding-model.gguf"
+    port: 18005
+    embedding: true
+    always_on: true
+    cuda_visible_devices: ""
+    n_gpu_layers: 0
+
+  # A model on a registered node (see CLUSTER.md): uncomment with the cluster section below.
+  # remote-chat:
+  #   host: 192.0.2.20                   # the node's address
+  #   port: 18101
+  #   gguf: "/srv/models/chat-model.gguf"   # path on the node
+  #   ctx_size: 32768
+  #   cuda_visible_devices: "0"
+
+aliases:
+  nomic-embed-text: embed
+
+groups:
+  worker: [worker-a, worker-b]           # a request for "worker" goes to the less busy one
+
+configurations:
+  default: [chat, embed]
+  batch: [worker-a, worker-b, embed]
+  coding: [coder, embed]
+
+active_configuration: default
+
+# Optional. See INSTALL.md and FEATURES.md.
+# admin:
+#   token_file: /path/to/token
+#   restart_command: ["sudo", "-n", "systemctl", "restart", "ollama-o-llama.service"]
+# cluster:                             # remote nodes; listen.host must then be "0.0.0.0"
+#   token_file: ~/.cluster_token
+#   probe_interval_s: 15
+#   offline_after: 3
+#   stale_after_s: 120
+# thermal:
+#   warn_c: 80
+#   critical_c: 87
+#   resume_c: 75

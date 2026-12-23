@@ -1,0 +1,15 @@
+__pycache__/
+*.pyc
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.log
+logs/
+router.yaml
+.env
+router.yaml.*
+!router.yaml.example
+*.token

@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ollama-o-llama cluster</title>
+<style>
+  :root { color-scheme: dark; --bg:#14161a; --panel:#1c1f26; --panel-2:#22262f; --border:#2c313c; --text:#e4e6eb;
+    --dim:#8b92a3; --accent:#5b9dff; --ok:#35c98a; --err:#ef5a5a; --warn:#f0b429;
+    font-family: ui-monospace,"SF Mono",Menlo,Consolas,monospace; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font-size:14px; }
+  header { padding:10px 16px; background:var(--panel); border-bottom:1px solid var(--border); display:flex; gap:20px; align-items:center; }
+  header h1 { margin:0; font-size:15px; color:var(--accent); }
+  a { color:var(--accent); }
+  main { padding:16px; max-width:1200px; margin:0 auto; display:grid; gap:16px; }
+  section { background:var(--panel); border:1px solid var(--border); border-radius:6px; padding:14px; }
+  h2 { margin:0 0 10px; font-size:13px; text-transform:uppercase; color:var(--dim); letter-spacing:.05em; }
+  table { width:100%; border-collapse:collapse; }
+  th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--border); vertical-align:top; }
+  th { color:var(--dim); font-weight:normal; font-size:12px; }
+  .dot { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:6px; background:var(--dim); }
+  .online .dot { background:var(--ok); } .suspect .dot { background:var(--warn); }
+  .offline .dot { background:var(--err); } .pending .dot { background:var(--accent); }
+  .warn { color:var(--warn); }
+  .dim { color:var(--dim); } .err { color:var(--err); } .ok { color:var(--ok); }
+  label { display:block; font-size:12px; color:var(--dim); margin:8px 0 3px; }
+  input[type=text], input[type=password] { width:100%; background:var(--panel-2); color:var(--text); border:1px solid var(--border); border-radius:4px; padding:6px 8px; font:inherit; }
+  button, .btn { background:var(--panel-2); color:var(--text); border:1px solid var(--border); border-radius:4px; padding:5px 10px; font:inherit; cursor:pointer; text-decoration:none; display:inline-block; }
+  button:hover, .btn:hover { border-color:var(--accent); }
+  button:focus-visible, .btn:focus-visible, input:focus-visible, a:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  pre { background:#0e1013; border:1px solid var(--border); border-radius:4px; padding:10px; white-space:pre-wrap; word-break:break-all; margin:8px 0; }
+  .row { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:12px; }
+  .bar { background:var(--panel-2); border-radius:3px; height:8px; overflow:hidden; min-width:120px; }
+  .bar > div { background:var(--accent); height:100%; }
+  .msg { min-height:1.3em; margin-top:6px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>ollama-o-llama cluster</h1>
+  <a href="/">&larr; debug dashboard</a> <a href="/config.html">config</a>
+  <span id="updated" class="dim"></span>
+</header>
+<main>
+  <section aria-labelledby="h-nodes">
+    <h2 id="h-nodes">Nodes</h2>
+    <table><thead><tr><th>Node</th><th>State</th><th>GPUs</th><th>Disk free</th><th>Models</th><th>Agent</th><th>Last check-in</th></tr></thead>
+    <tbody id="nodes"><tr><td colspan="7" class="dim">loading…</td></tr></tbody></table>
+  </section>
+
+  <section aria-labelledby="h-push">
+    <h2 id="h-push">Push updates</h2>
+    <div class="dim">Nodes pick up a new agent version and any settings from <code>cluster.agent</code> in router.yaml on their own within about 30 seconds. This asks every node to check in right now (needs the token below).</div>
+    <div style="margin-top:8px"><button type="button" id="pokebtn">Update all nodes now</button> <span id="pokemsg" role="status"></span></div>
+  </section>
+
+  <section aria-labelledby="h-models">
+    <h2 id="h-models">Models on each node</h2>
+    <div class="dim">A ✓ means the node holds the file. “copy here” asks the node to fetch it from a peer (needs the cluster token below; it is kept in this page only, never stored).</div>
+    <div style="margin:8px 0"><label for="token">Cluster token (only needed to copy models)</label>
+    <input type="password" id="token" autocomplete="off" placeholder="contents of ~/.cluster_token"></div>
+    <div style="overflow-x:auto"><table id="matrix"></table></div>
+    <div id="copymsg" class="msg" role="status"></div>
+  </section>
+
+  <section aria-labelledby="h-xfer">
+    <h2 id="h-xfer">Copies in progress</h2>
+    <table><tbody id="xfers"><tr><td class="dim">none</td></tr></tbody></table>
+  </section>
+
+  <section aria-labelledby="h-add">
+    <h2 id="h-add">Add a node</h2>
+    <div class="row">
+      <div><label for="f-master">This master's address (the node must be able to reach it)</label><input type="text" id="f-master"></div>
+      <div><label for="f-name">Node name (optional, defaults to its hostname)</label><input type="text" id="f-name"></div>
+      <div><label for="f-dir">Models folder on the node</label><input type="text" id="f-dir" value="/srv/models"></div>
+    </div>
+    <label><input type="checkbox" id="f-build"> Also build the KMIC llama.cpp on the node (~25 min, needs CUDA 12.x)</label>
+    <div id="localwarn" class="err msg"></div>
+    <p>Run this as root on the new machine. It asks you for the token when it starts (or paste the token in the box above to include it in the command):</p>
+    <pre id="cmd" tabindex="0"></pre>
+    <button id="copycmd" type="button">Copy command</button>
+    <a class="btn" href="/cluster/join.sh" download="join_cluster.sh">Download join script</a>
+    <span id="copied" class="ok" role="status"></span>
+    <p class="dim">The node needs port 18500 reachable from this master. The token is checked before anything is installed.</p>
+  </section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); kids.forEach(k => e.append(k)); return e; };
+const gb = b => (b / 1073741824).toFixed(0) + " GB";
+const ago = t => { const s = Math.max(0, Date.now() / 1000 - t); return s < 90 ? Math.round(s) + "s ago" : Math.round(s / 60) + "m ago"; };
+
+function fillCommand() {
+  const master = $("f-master").value.trim().replace(/\/$/, "");
+  const tok = $("token").value;
+  let c = `curl -fsS ${master}/cluster/join.sh | sudo ${tok ? `CLUSTER_TOKEN='${tok}' ` : ""}bash -s -- --parent ${master} --models-dir ${$("f-dir").value.trim()}`;
+  if ($("f-name").value.trim()) c += ` --node-id ${$("f-name").value.trim()}`;
+  if ($("f-build").checked) c += " --build-llama";
+  $("cmd").textContent = c;
+  $("localwarn").textContent = /localhost|127\.0\.0\.1/.test(master) ? "Other machines can't reach “localhost”: use this machine's network address instead." : "";
+}
+$("pokebtn").onclick = async () => {
+  const r = await fetch("/cluster/agents/poke", { method: "POST", headers: { "X-Cluster-Token": $("token").value } });
+  const b = await r.json().catch(() => ({}));
+  $("pokemsg").className = r.ok ? "ok" : "err";
+  $("pokemsg").textContent = r.ok ? ` Asked ${b.poked.length} node(s)` + (b.failed.length ? `; could not reach: ${b.failed.join(", ")}` : "") : (r.status === 401 ? " Wrong or missing token." : " Failed.");
+  setTimeout(refresh, 3000);
+};
+$("f-master").value = location.origin;
+["f-master","f-name","f-dir","f-build","token"].forEach(i => $(i).addEventListener("input", fillCommand));
+$("copycmd").onclick = async () => {
+  try { await navigator.clipboard.writeText($("cmd").textContent); $("copied").textContent = " Copied."; }
+  catch { $("copied").textContent = " Select the text above and copy it."; }
+  setTimeout(() => $("copied").textContent = "", 3000);
+};
+fillCommand();
+
+async function copyModel(nodeId, path) {
+  $("copymsg").className = "msg"; $("copymsg").textContent = `Asking ${nodeId} to fetch ${path}…`;
+  const r = await fetch("/cluster/ensure", { method: "POST", headers: { "Content-Type": "application/json", "X-Cluster-Token": $("token").value },
+    body: JSON.stringify({ node_id: nodeId, path }) });
+  const body = await r.json().catch(() => ({}));
+  $("copymsg").className = "msg " + (r.ok ? "ok" : "err");
+  $("copymsg").textContent = r.ok ? `Started: ${path} → ${nodeId}` : (r.status === 401 ? "Wrong or missing token." : (body.detail || body.error || "Failed (" + r.status + ")"));
+  refresh();
+}
+
+let masterVersion = "";
+function agentLabel(n) {
+  const v = (n.info || {}).agent_version || "?";
+  if (n.info && n.info.update_error) return v + " — update failed: " + n.info.update_error;
+  if ((n.info.rejected_versions || []).includes(masterVersion)) return v + " — rolled back from " + masterVersion;
+  if (v === "dev") return "dev (not self-updating)";
+  return v === masterVersion ? v + " ✓ current" : v + " → " + masterVersion + " pending";
+}
+const agentClass = n => (n.info || {}).update_error ? "err" : ((n.info || {}).agent_version === masterVersion ? "dim" : "");
+function tempClass(n, t) {
+  const p = n.thermal && n.thermal.policy;
+  return p ? (t >= p.critical_c ? "err" : t >= p.warn_c ? "warn" : "") : "";
+}
+function render(nodes, xfers) {
+  const tb = $("nodes"); tb.replaceChildren();
+  if (!nodes.length) tb.append(el("tr", {}, el("td", { colSpan: 7, className: "dim", textContent: "No nodes yet. Use “Add a node” below." })));
+  nodes.forEach(n => tb.append(el("tr", { className: n.state },
+    el("td", { textContent: n.node_id }),
+    el("td", {}, el("span", { className: "dot" }), n.state),
+    el("td", {}, ...(n.gpus.length ? n.gpus.map(g => el("div", {},
+      `${g.name.replace("Tesla ", "").replace("-PCIE-16GB", "")} ${g.utilization_pct}% ${Math.round(g.memory_used_mib / 1024)}/${Math.round(g.memory_total_mib / 1024)}G `,
+      g.temperature_c == null ? "" : el("span", { className: tempClass(n, g.temperature_c), textContent: `${Math.round(g.temperature_c)}°C` }),
+      g.power_w == null ? "" : el("span", { className: "dim", textContent: ` ${Math.round(g.power_w)}/${Math.round(g.power_limit_w)}W` }))) : ["—"]),
+      n.thermal && n.thermal.state !== "ok" ? el("div", { className: n.thermal.state === "critical" ? "err" : "warn", textContent: `${n.thermal.state.toUpperCase()}: load ${Math.round(n.load_factor * 100)}%` }) : ""),
+    el("td", { textContent: n.disk_total_bytes ? gb(n.disk_free_bytes) + " / " + gb(n.disk_total_bytes) : "—" }),
+    el("td", { textContent: n.models.length }),
+    el("td", { textContent: agentLabel(n), className: agentClass(n) }),
+    el("td", { className: "dim", textContent: ago(n.last_checkin) }))));
+  nodes.filter(n => n.model_report && n.model_report.text).forEach(n => tb.append(el("tr", {},
+    el("td", { colSpan: 7, className: "dim" }, el("details", {}, el("summary", { textContent: `${n.node_id}: report written by its own model (${ago(n.model_report.at)})` }),
+      el("pre", { textContent: n.model_report.text }))))));
+
+  const paths = [...new Set(nodes.flatMap(n => n.models.map(m => m.path)))].sort();
+  const m = $("matrix"); m.replaceChildren();
+  m.append(el("thead", {}, el("tr", {}, el("th", { textContent: "Model" }), el("th", { textContent: "Size" }), ...nodes.map(n => el("th", { textContent: n.node_id })))));
+  const body = el("tbody");
+  paths.forEach(p => {
+    const size = nodes.flatMap(n => n.models).find(x => x.path === p).size_bytes;
+    body.append(el("tr", {}, el("td", { textContent: p }), el("td", { className: "dim", textContent: (size / 1073741824).toFixed(1) + " GB" }),
+      ...nodes.map(n => {
+        const has = n.models.some(x => x.path === p);
+        if (has) {
+          const mm = n.models.find(x => x.path === p);
+          const idleDays = mm.in_use ? 0 : (mm.idle_since ? Math.floor((Date.now() / 1000 - mm.idle_since) / 86400) : null);
+          return el("td", { className: "ok", title: mm.in_use ? "in use now" : "idle " + idleDays + " days" },
+            "✓", el("span", { className: "dim", textContent: mm.in_use ? " in use" : (idleDays ? ` ${idleDays}d idle` : "") }));
+        }
+        if (n.state !== "online") return el("td", { className: "dim", textContent: "—" });
+        return el("td", {}, el("button", { type: "button", textContent: "copy here", onclick: () => copyModel(n.node_id, p) }));
+      })));
+  });
+  m.append(body);
+
+  const xb = $("xfers"); xb.replaceChildren();
+  const active = xfers.slice(-10).reverse();
+  if (!active.length) xb.append(el("tr", {}, el("td", { className: "dim", textContent: "none" })));
+  active.forEach(t => xb.append(el("tr", {}, el("td", { textContent: `${t.path} → ${t.node}` }),
+    el("td", { textContent: t.state + (t.error ? ": " + t.error : "") , className: t.state === "failed" ? "err" : t.state === "done" ? "ok" : "" }),
+    el("td", {}, el("div", { className: "bar" }, el("div", { style: `width:${t.size_bytes ? Math.min(100, 100 * t.bytes_done / t.size_bytes) : 0}%` }))))));
+}
+
+async function refresh() {
+  try {
+    const [n, t] = await Promise.all([fetch("/cluster/nodes").then(r => r.json()), fetch("/cluster/transfers").then(r => r.json())]);
+    masterVersion = n.agent_version; render(n.nodes, t.transfers); $("updated").textContent = "updated " + new Date().toLocaleTimeString();
+  } catch (e) { $("updated").textContent = "cannot reach the router"; }
+}
+refresh(); setInterval(refresh, 5000);
+</script>
+</body>
+</html>

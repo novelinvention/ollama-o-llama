@@ -1,0 +1,399 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ollama-o-llama config</title>
+<style>
+  :root { color-scheme: dark; --bg:#14161a; --panel:#1c1f26; --panel-2:#22262f; --border:#2c313c; --text:#e4e6eb;
+    --dim:#8b92a3; --accent:#5b9dff; --ok:#35c98a; --err:#ef5a5a; --warn:#f0b429;
+    font-family: ui-monospace,"SF Mono",Menlo,Consolas,monospace; }
+  * { box-sizing: border-box; }
+  [hidden] { display:none !important; }
+  body { margin:0; background:var(--bg); color:var(--text); font-size:13px; }
+  header { padding:10px 16px; background:var(--panel); border-bottom:1px solid var(--border); display:flex; gap:18px; align-items:center; flex-wrap:wrap; }
+  header h1 { margin:0; font-size:15px; color:var(--accent); }
+  a { color:var(--accent); }
+  nav { display:flex; gap:4px; padding:10px 16px 0; border-bottom:1px solid var(--border); }
+  nav button { background:none; border:1px solid transparent; border-bottom:none; border-radius:4px 4px 0 0; color:var(--dim); padding:7px 14px; }
+  nav button.on { background:var(--panel); border-color:var(--border); color:var(--text); position:relative; top:1px; }
+  main { padding:16px; max-width:1300px; margin:0 auto; }
+  section { background:var(--panel); border:1px solid var(--border); border-radius:6px; padding:14px; margin-bottom:14px; }
+  h2 { margin:0 0 10px; font-size:12px; text-transform:uppercase; color:var(--dim); letter-spacing:.05em; }
+  h3 { margin:14px 0 4px; font-size:12px; color:var(--accent); }
+  table { border-collapse:collapse; }
+  th, td { text-align:left; padding:5px 9px; border-bottom:1px solid var(--border); vertical-align:middle; }
+  th { color:var(--dim); font-weight:normal; font-size:11px; }
+  td.c, th.c { text-align:center; }
+  .dim { color:var(--dim); } .err { color:var(--err); } .ok { color:var(--ok); } .warn { color:var(--warn); }
+  label { display:block; font-size:11px; color:var(--dim); margin:9px 0 3px; }
+  input[type=text], input[type=number], input[type=password], select, textarea { width:100%; background:var(--panel-2); color:var(--text); border:1px solid var(--border); border-radius:4px; padding:6px 8px; font:inherit; }
+  textarea { min-height:60px; resize:vertical; }
+  input[type=checkbox] { accent-color:var(--accent); width:15px; height:15px; vertical-align:middle; }
+  button, .btn { background:var(--panel-2); color:var(--text); border:1px solid var(--border); border-radius:4px; padding:5px 11px; font:inherit; cursor:pointer; text-decoration:none; display:inline-block; }
+  button:hover:not(:disabled) { border-color:var(--accent); }
+  button:disabled { opacity:.45; cursor:default; }
+  button.primary { background:#244a85; border-color:var(--accent); }
+  button.danger:hover:not(:disabled) { border-color:var(--err); color:var(--err); }
+  button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, a:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  .split { display:grid; grid-template-columns:230px 1fr; gap:14px; align-items:start; }
+  .list button { display:block; width:100%; text-align:left; margin-bottom:4px; }
+  .list button.on { border-color:var(--accent); background:#1d2c47; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:0 14px; }
+  .banner { padding:9px 14px; margin:12px 16px 0; border-radius:5px; border:1px solid var(--warn); background:#2d2810; display:flex; gap:14px; align-items:center; }
+  .banner.err { border-color:var(--err); background:#321818; }
+  .chip { display:inline-block; border:1px solid var(--border); border-radius:10px; padding:1px 8px; margin:1px 3px 1px 0; font-size:11px; background:var(--panel-2); }
+  .chip.gpu0 { border-color:#3d7be0; } .chip.gpu1 { border-color:#35c98a; } .chip.gpu2 { border-color:#f0b429; } .chip.cpu { border-color:var(--dim); }
+  .cardcol { border:1px solid var(--border); border-radius:5px; padding:8px; min-width:200px; flex:1; }
+  .cardrow { display:flex; gap:10px; flex-wrap:wrap; }
+  .block { background:#1d2c47; border:1px solid #2f4f86; border-radius:4px; padding:4px 8px; margin:4px 0; }
+  .block.span { background:#2b2147; border-color:#5a45a0; }
+  .bar { background:var(--panel-2); border-radius:3px; height:8px; overflow:hidden; margin:4px 0; }
+  .bar > div { background:var(--accent); height:100%; }
+  .msg { min-height:1.4em; margin-top:8px; }
+  .toolbar { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:12px; }
+  .small { font-size:11px; }
+  details { margin-top:10px; } summary { cursor:pointer; color:var(--dim); }
+  @media (max-width:800px) { .split { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>ollama-o-llama config</h1>
+  <a href="/">&larr; dashboard</a><a href="/cluster.html">cluster</a>
+  <span id="where" class="dim small"></span>
+  <span style="flex:1"></span>
+  <span id="auth" class="small"></span>
+  <button id="tokenbtn" class="small" hidden>Admin token&hellip;</button>
+</header>
+<div id="banner"></div>
+<nav id="tabs"></nav>
+<main id="main"><p class="dim">loading&hellip;</p></main>
+
+<script>
+"use strict";
+const TABS = [["overview","Overview"],["configs","Configurations"],["models","Models"],["engines","Engines"],["cards","Cards"]];
+const state = { view: null, tab: localStorage.getItem("cfgTab") || "overview", model: null, config: null, engine: null, msg: "", newModel: false };
+
+const $ = (s, r = document) => r.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const gb = n => n == null ? "?" : (n / 1073741824).toFixed(1) + " GB";
+const token = () => localStorage.getItem("adminToken") || "";
+
+async function api(method, path, body) {
+  const headers = {"content-type": "application/json"};
+  if (token()) headers["X-Admin-Token"] = token();
+  const r = await fetch(path, {method, headers, body: body === undefined ? undefined : JSON.stringify(body)});
+  let data = null; try { data = await r.json(); } catch (e) {}
+  if (!r.ok) throw new Error((data && (data.error || data.detail)) || (r.status + " " + r.statusText));
+  return data;
+}
+async function save(method, path, body, okText) {
+  try { state.view = await api(method, path, body); flash(okText || "Saved", true); }
+  catch (e) { flash(e.message, false); }
+  render();
+}
+function flash(text, ok) { state.msg = `<span class="${ok ? "ok" : "err"}">${esc(text)}</span>`; }
+
+// ---------------------------------------------------------------- helpers over the view
+const V = () => state.view;
+const gpuIds = () => (V().gpus || []).map(g => String(g.index));
+function cardsOf(m) {            // -> array of card ids, "cpu", or "all"
+  const f = V().models[m].fields.cuda_visible_devices;
+  if (f === undefined || f === null) return ["all"];
+  const s = String(f).trim();
+  return s === "" ? ["cpu"] : s.split(",").map(x => x.trim());
+}
+function cardChips(m) {
+  return cardsOf(m).map(c => c === "all" ? `<span class="chip">all cards</span>` : c === "cpu" ? `<span class="chip cpu">CPU</span>`
+    : `<span class="chip gpu${esc(c)}">card ${esc(c)}</span>`).join("");
+}
+function spans(m) { const c = cardsOf(m); return c[0] === "all" ? true : c.length > 1 && c[0] !== "cpu"; }
+function joinArgs(a) { return (a || []).map(x => /[\s"']/.test(x) ? JSON.stringify(x) : x).join(" "); }
+function envText(o) { return Object.entries(o || {}).map(([k, v]) => k + "=" + v).join("\n"); }
+function parseEnv(t) { const o = {}; t.split("\n").forEach(l => { l = l.trim(); if (!l || l.startsWith("#")) return; const i = l.indexOf("="); if (i > 0) o[l.slice(0, i).trim()] = l.slice(i + 1).trim(); }); return o; }
+function warningsFor(scope) { return (V().warnings || []).filter(w => w.scope === scope); }
+function warnHtml(list) { return list.map(w => `<div class="${w.level === "error" ? "err" : w.level === "warn" ? "warn" : "dim"} small">${w.level === "info" ? "ℹ" : "⚠"} ${esc(w.message)}</div>`).join(""); }
+
+// ---------------------------------------------------------------- chrome
+function renderChrome() {
+  $("#tabs").innerHTML = TABS.map(([k, t]) => `<button data-tab="${k}" class="${state.tab === k ? "on" : ""}">${t}</button>`).join("");
+  $("#tabs").querySelectorAll("button").forEach(b => b.onclick = () => { state.tab = b.dataset.tab; localStorage.setItem("cfgTab", state.tab); state.msg = ""; render(); });
+  const v = V(); if (!v) return;
+  $("#where").textContent = v.path + " · running: " + (v.live_active || "—") + " · startup: " + (v.settings.active_configuration || "—");
+  const a = v.auth || {};
+  $("#auth").innerHTML = a.can_write ? `<span class="ok">● can edit</span>` : `<span class="warn">● read-only here</span>`;
+  $("#tokenbtn").hidden = a.mode !== "token";
+  let b = "";
+  if (v.restart_needed) b = `<div class="banner"><span>Saved changes take effect when the router restarts. Restarting unloads every model and loads the startup configuration (<b>${esc(v.settings.active_configuration)}</b>).</span><button class="primary" id="restart">Restart router</button></div>`;
+  if (!a.can_write) b += `<div class="banner err"><span>${a.mode === "token" ? "Editing needs the admin token (see the button above)." : "Editing is only allowed from the router's own machine. Set <b>admin.token_file</b> in router.yaml to edit from here."}</span></div>`;
+  $("#banner").innerHTML = b;
+  const r = $("#restart"); if (r) r.onclick = restartRouter;
+}
+$("#tokenbtn").onclick = () => { const t = prompt("Admin token (stored in this browser only):", token()); if (t !== null) { localStorage.setItem("adminToken", t.trim()); document.cookie = "admin_token=" + encodeURIComponent(t.trim()) + "; SameSite=Strict; path=/"; load(); } };
+
+async function restartRouter() {
+  if (!confirm("Restart the router now? Every loaded model is unloaded and the startup configuration loads again (a few minutes).")) return;
+  try { await api("POST", "/router/config/restart", {}); } catch (e) { flash(e.message, false); render(); return; }
+  $("#main").innerHTML = `<section><p>Restarting&hellip; waiting for the router to come back.</p></section>`;
+  await new Promise(r => setTimeout(r, 4000));
+  for (let i = 0; i < 120; i++) { try { const r = await fetch("/router/config"); if (r.ok) break; } catch (e) {} await new Promise(r => setTimeout(r, 3000)); }
+  await load(); flash("Router restarted", true); render();
+}
+
+// ---------------------------------------------------------------- overview
+function viewOverview() {
+  const v = V(), cfgs = Object.keys(v.configurations), models = Object.keys(v.models), can = (v.auth || {}).can_write;
+  let h = `<section><h2>Which models belong to which configuration</h2>
+    <p class="dim small">Tick a box to put a model in a configuration. Each tick saves. A configuration is the whole set of models loaded together.</p>
+    <table><thead><tr><th>Model</th><th>Cards</th><th>Engine</th>${cfgs.map(c => `<th class="c">${esc(c)}${c === v.live_active ? ' <span class="ok">●</span>' : ""}${c === v.settings.active_configuration ? ' <span class="dim" title="startup">⏻</span>' : ""}</th>`).join("")}</tr></thead><tbody>`;
+  for (const m of models) {
+    h += `<tr><td><a href="#" data-model="${esc(m)}">${esc(m)}</a></td><td>${cardChips(m)}</td><td class="dim">${esc(v.models[m].effective.engine)}</td>`;
+    for (const c of cfgs) h += `<td class="c"><input type="checkbox" data-cfg="${esc(c)}" data-m="${esc(m)}" ${v.configurations[c].models.includes(m) ? "checked" : ""} ${can ? "" : "disabled"}></td>`;
+    h += `</tr>`;
+  }
+  h += `</tbody></table><div class="msg">${state.msg}</div><p class="dim small">● running now · ⏻ loads at startup</p></section>`;
+  h += `<section><h2>What each configuration puts on each card</h2>${cardMaps()}</section>`;
+  const gw = (v.warnings || []).filter(w => w.level !== "info");
+  if (gw.length) h += `<section><h2>Warnings</h2>${warnHtml(gw)}</section>`;
+  return h;
+}
+function cardMaps() {
+  const v = V(), ids = gpuIds();
+  return Object.entries(v.configurations).map(([c, cfg]) => {
+    const cols = (ids.length ? ids : ["0", "1"]).map(id => {
+      const g = (v.gpus || []).find(x => String(x.index) === id);
+      const blocks = cfg.models.filter(m => { const cs = cardsOf(m); return cs[0] === "all" || cs.includes(id); })
+        .map(m => `<div class="block ${spans(m) ? "span" : ""}">${esc(m)}${spans(m) ? ` <span class="dim small">· ${esc(v.models[m].effective.split_mode || "layer")} split</span>` : ""}</div>`).join("") || `<span class="dim small">nothing</span>`;
+      return `<div class="cardcol"><b>card ${esc(id)}</b> <span class="dim small">${g ? esc(g.name) + " · " + (g.memory_total_mib / 1024).toFixed(0) + " GB" : ""}</span>${blocks}</div>`;
+    }).join("");
+    const cpu = cfg.models.filter(m => cardsOf(m)[0] === "cpu");
+    const w = warningsFor("config:" + c);
+    return `<h3>${esc(c)}</h3><div class="cardrow">${cols}${cpu.length ? `<div class="cardcol"><b>CPU</b>${cpu.map(m => `<div class="block">${esc(m)}</div>`).join("")}</div>` : ""}</div>${warnHtml(w)}`;
+  }).join("");
+}
+function bindOverview() {
+  $("#main").querySelectorAll("input[data-cfg]").forEach(cb => cb.onchange = () => {
+    const c = cb.dataset.cfg, m = cb.dataset.m, cur = V().configurations[c];
+    let list = cur.models.filter(x => x !== m); if (cb.checked) list = V().configurations[c].models.concat(m);
+    if (!list.length) { flash("A configuration needs at least one model", false); render(); return; }
+    save("PUT", "/router/config/configurations/" + encodeURIComponent(c), {models: list, aliases: cur.aliases});
+  });
+  $("#main").querySelectorAll("a[data-model]").forEach(a => a.onclick = e => { e.preventDefault(); state.tab = "models"; state.model = a.dataset.model; state.newModel = false; render(); });
+}
+
+// ---------------------------------------------------------------- configurations
+function viewConfigs() {
+  const v = V(), names = Object.keys(v.configurations); if (!state.config || !v.configurations[state.config]) state.config = names[0];
+  const c = state.config ? v.configurations[state.config] : null, can = (v.auth || {}).can_write;
+  let h = `<div class="split"><div class="list"><section>${names.map(n => `<button data-c="${esc(n)}" class="${n === state.config ? "on" : ""}">${esc(n)}${n === v.live_active ? ' <span class="ok">●</span>' : ""}</button>`).join("")}
+    <button id="newcfg" ${can ? "" : "disabled"}>+ New configuration</button></section></div><div>`;
+  if (c) {
+    h += `<section><h2>${esc(state.config)}</h2>
+      <p class="dim small">${state.config === v.live_active ? "Running now. " : ""}${state.config === v.settings.active_configuration ? "Loads at startup." : ""}</p>
+      <h3>Models in this configuration</h3><div class="grid">${Object.keys(v.models).map(m => `<label style="display:flex;gap:8px;align-items:center;margin:4px 0;color:var(--text)"><input type="checkbox" data-m="${esc(m)}" ${c.models.includes(m) ? "checked" : ""} ${can ? "" : "disabled"}> ${esc(m)} ${cardChips(m)}</label>`).join("")}</div>
+      <h3>Name overrides while this configuration runs</h3>
+      <p class="dim small">One per line: <b>name = model</b>. A request for the name goes to that model instead (for example <b>chat = coder</b>). Models must be in the configuration.</p>
+      <textarea id="cfg-aliases" ${can ? "" : "disabled"}>${esc(Object.entries(c.aliases).map(([a, t]) => a + " = " + t).join("\n"))}</textarea>
+      <h3>Cards</h3>${(() => { const only = {}; only[state.config] = c; return cardMapsFor(only); })()}
+      ${warnHtml(warningsFor("config:" + state.config))}
+      <div class="toolbar"><button class="primary" id="cfg-save" ${can ? "" : "disabled"}>Save</button>
+        <button id="cfg-startup" ${can && state.config !== v.settings.active_configuration ? "" : "disabled"}>Load at startup</button>
+        <button id="cfg-switch" ${state.config === v.live_active ? "disabled" : ""}>Switch to it now</button>
+        <span style="flex:1"></span><button class="danger" id="cfg-del" ${can ? "" : "disabled"}>Delete</button></div>
+      <div class="msg">${state.msg}</div></section>`;
+  }
+  return h + `</div></div>`;
+}
+function cardMapsFor(only) { const keep = V().configurations; V().configurations = only; try { return cardMaps(); } finally { V().configurations = keep; } }
+function bindConfigs() {
+  $("#main").querySelectorAll("button[data-c]").forEach(b => b.onclick = () => { state.config = b.dataset.c; state.msg = ""; render(); });
+  const nb = $("#newcfg"); if (nb) nb.onclick = () => { const n = prompt("Name of the new configuration:"); if (!n) return; const first = Object.keys(V().models)[0]; save("PUT", "/router/config/configurations/" + encodeURIComponent(n.trim()), {models: [first]}).then(() => { state.config = n.trim(); render(); }); };
+  const sv = $("#cfg-save"); if (!sv) return;
+  const collect = () => {
+    const models = [...$("#main").querySelectorAll("input[data-m]:checked")].map(x => x.dataset.m), aliases = {};
+    $("#cfg-aliases").value.split("\n").forEach(l => { const i = l.indexOf("="); if (i > 0) aliases[l.slice(0, i).trim()] = l.slice(i + 1).trim(); });
+    return {models, aliases};
+  };
+  sv.onclick = () => save("PUT", "/router/config/configurations/" + encodeURIComponent(state.config), collect());
+  $("#cfg-startup").onclick = () => save("PUT", "/router/config/settings", {active_configuration: state.config}, "Will load at startup");
+  $("#cfg-del").onclick = () => { if (confirm("Delete configuration " + state.config + "?")) save("DELETE", "/router/config/configurations/" + encodeURIComponent(state.config), undefined, "Deleted"); };
+  $("#cfg-switch").onclick = async () => {
+    if (!confirm("Switch to " + state.config + " now? Models outside it are unloaded, and the ones it needs are loaded (this can take minutes).")) return;
+    flash("Switching… this can take a few minutes", true); render();
+    try { await api("POST", "/router/configurations/" + encodeURIComponent(state.config) + "/activate", {}); flash("Switched to " + state.config, true); } catch (e) { flash(e.message, false); }
+    await load(); render();
+  };
+}
+
+// ---------------------------------------------------------------- models
+const FIELD_GROUPS = [
+  ["Basics", [["gguf","Model file","text"],["port","Port","int"],["host","Host","text"],["ctx_size","Context size (tokens)","int"],["engine","Engine","engine"]]],
+  ["Sampling defaults", [["temperature","Temperature","float"],["top_p","Top-p","float"],["top_k","Top-k","int"],["min_p","Min-p","float"],["repeat_penalty","Repeat penalty","float"]]],
+  ["Performance", [["flash_attn","Flash attention","enum:flash_attn"],["cache_type_k","KV cache K","enum:cache_types"],["cache_type_v","KV cache V","enum:cache_types"],["batch_size","Batch size","int"],["ubatch_size","Micro-batch size","int"],["threads","CPU threads","int"],["parallel","Parallel slots","int"],["n_gpu_layers","GPU layers","int"],["n_cpu_moe","MoE layers on CPU","int"]]],
+  ["Behaviour", [["idle_timeout_seconds","Unload after idle (s)","int"],["embedding","Embedding model","bool"],["always_on","Never unload","bool"],["preload","Load at startup","bool"],["jinja","Use the model's chat template (--jinja)","bool"]]],
+];
+function viewModels() {
+  const v = V(), names = Object.keys(v.models), can = (v.auth || {}).can_write;
+  if (!state.newModel && (!state.model || !v.models[state.model])) state.model = names[0];
+  let h = `<div class="split"><div class="list"><section>${names.map(n => `<button data-m="${esc(n)}" class="${!state.newModel && n === state.model ? "on" : ""}">${esc(n)}</button>`).join("")}
+    <button id="newmodel" ${can ? "" : "disabled"}>+ New model</button></section></div><div>`;
+  const m = state.newModel ? {fields: {port: nextPort()}, effective: {}, used_in: [], in_groups: [], aliases: []} : v.models[state.model];
+  if (!m) return h + "</div></div>";
+  const f = m.fields;
+  h += `<section><h2>${state.newModel ? "New model" : esc(state.model)}</h2>`;
+  if (state.newModel) h += `<label>Name</label><input type="text" id="f-name" placeholder="e.g. qwen-big">`;
+  else h += `<p class="dim small">In: ${m.used_in.map(c => `<span class="chip">${esc(c)}</span>`).join("") || "no configuration"}${m.in_groups.length ? " · groups: " + m.in_groups.map(esc).join(", ") : ""}${m.aliases.length ? " · also called: " + m.aliases.map(esc).join(", ") : ""}
+     ${m.gguf_exists === false ? ' · <span class="warn">model file missing</span>' : m.gguf_bytes ? " · file " + gb(m.gguf_bytes) : ""}</p>`;
+  h += `<h3>Cards</h3>${cardPicker(f.cuda_visible_devices)}
+    <div class="grid"><div><label>Split across several cards</label><select id="f-split_mode"><option value="">auto (${esc(m.effective.split_mode || "tensor if several cards")})</option>${V().enums.split_modes.map(o => `<option ${f.split_mode === o ? "selected" : ""}>${o}</option>`).join("")}</select></div>
+    <div><label>Tensor split ratios</label><input type="text" id="f-tensor_split" value="${esc(f.tensor_split ?? "")}" placeholder="e.g. 2,1"></div></div>`;
+  for (const [title, fields] of FIELD_GROUPS) {
+    h += `<h3>${title}</h3><div class="grid">`;
+    for (const [key, label, type] of fields) {
+      const val = f[key];
+      if (type === "bool") h += `<label style="display:flex;gap:8px;align-items:center;color:var(--text)"><input type="checkbox" id="f-${key}" ${val ? "checked" : ""}> ${esc(label)}</label>`;
+      else if (type === "engine") h += `<div><label>${label}</label><select id="f-engine"><option value="">default engine</option>${Object.keys(V().engines).map(e => `<option ${f.engine === e ? "selected" : ""}>${esc(e)}</option>`).join("")}</select></div>`;
+      else if (type.startsWith("enum:")) h += `<div><label>${label}</label><select id="f-${key}"><option value=""></option>${V().enums[type.slice(5)].map(o => `<option ${String(val) === o || (val === true && o === "on") ? "selected" : ""}>${o}</option>`).join("")}</select></div>`;
+      else h += `<div><label>${label}</label><input type="${type === "text" ? "text" : "number"}" ${type === "float" ? 'step="any"' : ""} id="f-${key}" value="${esc(val ?? "")}"></div>`;
+    }
+    h += `</div>`;
+  }
+  h += `<details ${f.extra_args || f.env || f.server_bin ? "open" : ""}><summary>Advanced: extra engine arguments, environment, binary override</summary>
+    <label>Extra arguments (as typed on the command line)</label><textarea id="f-extra_args">${esc(joinArgs(f.extra_args))}</textarea>
+    <label>Environment variables for this model only (NAME=value, one per line)</label><textarea id="f-env">${esc(envText(f.env))}</textarea>
+    <label>Binary override (leave empty to use the engine)</label><input type="text" id="f-server_bin" value="${esc(f.server_bin ?? "")}"></details>`;
+  if (!state.newModel) h += warnHtml(warningsFor("model:" + state.model));
+  h += `<div class="toolbar"><button class="primary" id="m-save" ${can ? "" : "disabled"}>Save</button>
+     ${state.newModel ? `<button id="m-cancel">Cancel</button>` : `<button id="m-dup" ${can ? "" : "disabled"}>Duplicate</button><span style="flex:1"></span><button class="danger" id="m-del" ${can ? "" : "disabled"}>Delete</button>`}</div>
+     <div class="msg">${state.msg}</div></section>`;
+  return h + `</div></div>`;
+}
+function nextPort() { const used = Object.values(V().models).map(m => Number(m.fields.port)); return Math.max(18000, ...used) + 1; }
+function cardPicker(cur) {
+  const ids = gpuIds().length ? gpuIds() : ["0", "1"], mode = cur === undefined || cur === null ? "all" : String(cur).trim() === "" ? "cpu" : "some";
+  const sel = mode === "some" ? String(cur).split(",").map(x => x.trim()) : [];
+  return `<div style="display:flex;gap:16px;flex-wrap:wrap;align-items:center">
+    <label style="display:flex;gap:6px;align-items:center;color:var(--text)"><input type="radio" name="cardmode" value="all" ${mode === "all" ? "checked" : ""}> all cards</label>
+    <label style="display:flex;gap:6px;align-items:center;color:var(--text)"><input type="radio" name="cardmode" value="cpu" ${mode === "cpu" ? "checked" : ""}> CPU only</label>
+    <label style="display:flex;gap:6px;align-items:center;color:var(--text)"><input type="radio" name="cardmode" value="some" ${mode === "some" ? "checked" : ""}> these cards:</label>
+    ${ids.map(id => { const g = (V().gpus || []).find(x => String(x.index) === id); return `<label style="display:flex;gap:6px;align-items:center;color:var(--text)"><input type="checkbox" class="cardsel" value="${esc(id)}" ${sel.includes(id) ? "checked" : ""}> card ${esc(id)} <span class="dim small">${g ? esc(g.name.replace("Tesla ", "")) : ""}</span></label>`; }).join("")}</div>`;
+}
+function collectModel() {
+  const f = {}, g = id => $("#" + id);
+  for (const [, fields] of FIELD_GROUPS) for (const [key, , type] of fields) {
+    const el = g("f-" + key); if (!el) continue;
+    f[key] = type === "bool" ? el.checked : (el.value === "" ? null : el.value);
+  }
+  f.split_mode = g("f-split_mode").value || null; f.tensor_split = g("f-tensor_split").value || null;
+  const mode = document.querySelector('input[name="cardmode"]:checked').value;
+  f.cuda_visible_devices = mode === "all" ? null : mode === "cpu" ? "" : [...document.querySelectorAll(".cardsel:checked")].map(x => x.value);
+  if (mode === "some" && !f.cuda_visible_devices.length) throw new Error("Pick at least one card, or choose CPU only / all cards");
+  f.extra_args = g("f-extra_args").value.trim() || null; f.env = parseEnv(g("f-env").value); f.server_bin = g("f-server_bin").value || null;
+  return f;
+}
+function bindModels() {
+  $("#main").querySelectorAll("button[data-m]").forEach(b => b.onclick = () => { state.model = b.dataset.m; state.newModel = false; state.msg = ""; render(); });
+  const nm = $("#newmodel"); if (nm) nm.onclick = () => { state.newModel = true; state.msg = ""; render(); };
+  const sv = $("#m-save"); if (!sv) return;
+  sv.onclick = async () => {
+    let f; try { f = collectModel(); } catch (e) { flash(e.message, false); render(); return; }
+    const name = state.newModel ? ($("#f-name").value || "").trim() : state.model;
+    if (!name) { flash("Give the model a name", false); render(); return; }
+    await save("PUT", "/router/config/models/" + encodeURIComponent(name), {fields: f});
+    if (V().models[name]) { state.model = name; state.newModel = false; render(); }
+  };
+  const cancel = $("#m-cancel"); if (cancel) cancel.onclick = () => { state.newModel = false; render(); };
+  const dup = $("#m-dup"); if (dup) dup.onclick = async () => {
+    const n = prompt("Name of the copy:", state.model + "-copy"); if (!n) return;
+    let f; try { f = collectModel(); } catch (e) { flash(e.message, false); render(); return; }
+    f.port = nextPort(); await save("PUT", "/router/config/models/" + encodeURIComponent(n.trim()), {fields: f}, "Copied — check its port and cards");
+    if (V().models[n.trim()]) { state.model = n.trim(); render(); }
+  };
+  const del = $("#m-del"); if (del) del.onclick = () => { if (confirm("Delete model " + state.model + "?")) save("DELETE", "/router/config/models/" + encodeURIComponent(state.model), undefined, "Deleted"); };
+}
+
+// ---------------------------------------------------------------- engines
+function viewEngines() {
+  const v = V(), can = (v.auth || {}).can_write, names = ["(default)", ...Object.keys(v.engines)];
+  if (!state.engine || !names.includes(state.engine)) state.engine = names[0];
+  const isDef = state.engine === "(default)", e = isDef ? v.default_engine : v.engines[state.engine];
+  let h = `<div class="split"><div class="list"><section>${names.map(n => `<button data-e="${esc(n)}" class="${n === state.engine ? "on" : ""}">${esc(n)}</button>`).join("")}
+    <button id="newengine" ${can ? "" : "disabled"}>+ New engine</button></section></div><div><section><h2>${esc(state.engine)}</h2>
+    <p class="dim small">An engine is a build of llama-server (or another server that speaks its API). Models pick one; each can add its own environment variables.</p>
+    <label>Binary</label><input type="text" id="e-bin" value="${esc(e.bin)}" ${isDef && false ? "disabled" : ""}>
+    ${isDef ? "" : `<label>Description</label><input type="text" id="e-desc" value="${esc(e.description || "")}"><label>Environment for every model on this engine (NAME=value, one per line)</label><textarea id="e-env">${esc(envText(e.env))}</textarea>`}
+    <p class="small">${e.exists ? '<span class="ok">● binary found</span>' : '<span class="err">● binary not found</span>'} <span id="e-check" class="dim"></span></p>
+    <p class="small dim">Used by: ${(e.used_by || []).map(m => `<span class="chip">${esc(m)}</span>`).join("") || "no model"}${isDef ? " (models without an engine)" : ""}</p>
+    ${isDef ? "" : warnHtml(warningsFor("engine:" + state.engine))}
+    <div class="toolbar"><button class="primary" id="e-save" ${can ? "" : "disabled"}>Save</button><button id="e-test">Test binary (--version)</button>
+    <span style="flex:1"></span>${isDef ? "" : `<button class="danger" id="e-del" ${can ? "" : "disabled"}>Delete</button>`}</div><div class="msg">${state.msg}</div></section></div></div>`;
+  const loose = looseBinaries();
+  if (loose.length) h += `<section><h2>Binaries used by path, not yet named</h2><p class="dim small">These models point at a binary directly. Name one to make it a reusable engine: the models are switched over to it.</p>
+    <table><tbody>${loose.map((l, i) => `<tr><td class="small">${esc(l.bin)}${l.exists ? "" : ' <span class="err">(missing)</span>'}</td><td>${l.models.map(m => `<span class="chip">${esc(m)}</span>`).join("")}</td><td><button data-name-bin="${i}" ${can ? "" : "disabled"}>Name it…</button></td></tr>`).join("")}</tbody></table></section>`;
+  return h;
+}
+function looseBinaries() {
+  const v = V(), known = new Set(Object.values(v.engines).map(e => e.bin)), by = {};
+  for (const [m, d] of Object.entries(v.models)) { const sb = d.fields.server_bin; if (sb && !d.fields.engine && !known.has(sb)) (by[sb] = by[sb] || []).push(m); }
+  return Object.entries(by).map(([bin, models]) => ({bin, models, exists: true}));
+}
+function bindEngines() {
+  $("#main").querySelectorAll("button[data-name-bin]").forEach(b => b.onclick = async () => {
+    const l = looseBinaries()[Number(b.dataset.nameBin)], suggestion = (l.bin.match(/(kmic|upstream|vllm|ollama)/i) || [])[1] || "engine";
+    const name = prompt("Name for this engine:", suggestion.toLowerCase()); if (!name) return;
+    try {
+      await api("PUT", "/router/config/engines/" + encodeURIComponent(name.trim()), {bin: l.bin});
+      for (const m of l.models) state.view = await api("PUT", "/router/config/models/" + encodeURIComponent(m), {fields: {engine: name.trim(), server_bin: null}});
+      state.engine = name.trim(); flash("Engine " + name.trim() + " created; " + l.models.length + " model(s) switched to it", true);
+    } catch (e) { flash(e.message, false); }
+    render();
+  });
+  $("#main").querySelectorAll("button[data-e]").forEach(b => b.onclick = () => { state.engine = b.dataset.e; state.msg = ""; render(); });
+  const ne = $("#newengine"); if (ne) ne.onclick = () => { const n = prompt("Name of the engine (e.g. kmic):"); if (!n) return; const bin = prompt("Path to its llama-server binary:"); if (!bin) return;
+    save("PUT", "/router/config/engines/" + encodeURIComponent(n.trim()), {bin: bin.trim()}).then(() => { state.engine = n.trim(); render(); }); };
+  const test = $("#e-test"); if (test) test.onclick = async () => { $("#e-check").textContent = "checking…";
+    try { const r = await api("POST", "/router/config/engines/check", {bin: $("#e-bin").value}); $("#e-check").innerHTML = `<span class="${r.ok ? "ok" : "err"}">${esc(r.output)}</span>`; } catch (e) { $("#e-check").innerHTML = `<span class="err">${esc(e.message)}</span>`; } };
+  const sv = $("#e-save"); if (!sv) return;
+  sv.onclick = () => state.engine === "(default)" ? save("PUT", "/router/config/settings", {llama_server_bin: $("#e-bin").value.trim()})
+    : save("PUT", "/router/config/engines/" + encodeURIComponent(state.engine), {bin: $("#e-bin").value.trim(), description: $("#e-desc").value, env: parseEnv($("#e-env").value)});
+  const del = $("#e-del"); if (del) del.onclick = () => { if (confirm("Delete engine " + state.engine + "?")) save("DELETE", "/router/config/engines/" + encodeURIComponent(state.engine), undefined, "Deleted"); };
+}
+
+// ---------------------------------------------------------------- cards
+function viewCards() {
+  const v = V(), gpus = v.gpus || [];
+  if (!gpus.length) return `<section><p class="dim">No cards reported (nvidia-smi gave nothing).</p></section>`;
+  return gpus.map(g => {
+    const id = String(g.index), pct = Math.round(100 * g.memory_used_mib / g.memory_total_mib);
+    const rows = Object.entries(v.configurations).map(([c, cfg]) => {
+      const ms = cfg.models.filter(m => { const cs = cardsOf(m); return cs[0] === "all" || cs.includes(id); });
+      return `<tr><td>${esc(c)}${c === v.live_active ? ' <span class="ok">●</span>' : ""}</td><td>${ms.map(m => `<span class="chip">${esc(m)}${spans(m) ? " ⇄" : ""}</span>`).join("") || '<span class="dim">free</span>'}</td></tr>`;
+    }).join("");
+    return `<section><h2>Card ${esc(id)} · ${esc(g.name)}</h2>
+      <div class="small dim">${(g.memory_used_mib / 1024).toFixed(1)} of ${(g.memory_total_mib / 1024).toFixed(0)} GB in use now · ${g.utilization_pct ?? "?"}% busy · ${g.temperature_c ?? "?"}°C · ${g.power_w ?? "?"} W</div>
+      <div class="bar"><div style="width:${pct}%"></div></div>
+      <table><thead><tr><th>Configuration</th><th>Models on this card</th></tr></thead><tbody>${rows}</tbody></table></section>`;
+  }).join("") + `<p class="dim small">⇄ the model is split across several cards. Change which cards a model uses on the Models tab.</p>`;
+}
+
+// ---------------------------------------------------------------- main loop
+function render() {
+  renderChrome(); if (!V()) return;
+  const main = $("#main");
+  main.innerHTML = {overview: viewOverview, configs: viewConfigs, models: viewModels, engines: viewEngines, cards: viewCards}[state.tab]();
+  ({overview: bindOverview, configs: bindConfigs, models: bindModels, engines: bindEngines, cards: () => {}})[state.tab]();
+  renderChrome();
+}
+async function load() {
+  try { state.view = await api("GET", "/router/config"); } catch (e) { $("#main").innerHTML = `<section><p class="err">${esc(e.message)}</p></section>`; return; }
+  render();
+}
+load();
+setInterval(() => {   // keep live numbers fresh; never redraw a form someone may be typing in
+  if (document.hidden) return;
+  api("GET", "/router/config").then(v => { state.view = v; if (state.tab === "overview" || state.tab === "cards") { if (!(document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))) render(); } else renderChrome(); }).catch(() => {});
+}, 15000);
+</script>
+</body>
+</html>

@@ -1,0 +1,17 @@
+# Cluster node agent. Copy to /etc/systemd/system/ollama-o-llama-agent.service, edit, then:
+#   sudo systemctl daemon-reload && sudo systemctl enable --now ollama-o-llama-agent
+[Unit]
+Description=ollama-o-llama cluster node agent
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=youruser
+WorkingDirectory=/path/to/ollama-o-llama
+ExecStart=/path/to/ollama-o-llama/.venv/bin/python -m router.cluster.agent \
+  --parent http://PARENT:11435 --models-dir /srv/models --token-file /home/youruser/.cluster_token
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

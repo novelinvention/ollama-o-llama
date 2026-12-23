@@ -1,0 +1,836 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ollama-o-llama</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #14161a;
+    --panel: #1c1f26;
+    --panel-2: #22262f;
+    --border: #2c313c;
+    --text: #e4e6eb;
+    --text-dim: #8b92a3;
+    --accent: #5b9dff;
+    --ok: #35c98a;
+    --err: #ef5a5a;
+    --running: #f0b429;
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-size: 13px;
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    overflow: hidden;
+  }
+  header {
+    padding: 10px 16px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 24px;
+    flex-shrink: 0;
+    background: var(--panel);
+  }
+  header h1 {
+    font-size: 14px;
+    margin: 0;
+    color: var(--accent);
+    letter-spacing: 0.02em;
+  }
+  header h1 span { color: var(--text-dim); font-weight: normal; }
+
+  #status-strip { display: flex; gap: 20px; flex: 1; overflow-x: auto; }
+  .status-group { display: flex; gap: 8px; align-items: center; flex-shrink: 0; }
+  .status-label { color: var(--text-dim); font-size: 11px; text-transform: uppercase; }
+
+  .model-chip {
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 3px 8px;
+    font-size: 11px;
+    display: flex;
+    gap: 6px;
+    align-items: center;
+  }
+  .model-chip .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--ok); }
+  .model-chip.always-on .dot { background: var(--accent); }
+  .model-chip.loading .dot { background: var(--running); animation: blink 1s step-start infinite; }
+  .model-identity { color: var(--text-dim); display: inline-flex; align-items: center; gap: 4px; }
+  .pin-btn {
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--text-dim);
+    border-radius: 3px;
+    padding: 1px 6px;
+    font: inherit;
+    font-size: 10px;
+    text-transform: uppercase;
+    cursor: pointer;
+  }
+  .pin-btn:hover { color: var(--text); border-color: var(--accent); }
+  .pin-btn:disabled { opacity: 0.5; cursor: default; }
+
+  .gpu-chip {
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 3px 8px;
+    font-size: 11px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 120px;
+  }
+  .gpu-bar-track { height: 4px; background: #0d0e11; border-radius: 2px; overflow: hidden; }
+  .gpu-bar-fill { height: 100%; background: var(--accent); }
+
+  main { flex: 1; display: flex; min-height: 0; }
+  #request-list {
+    width: 46%;
+    max-width: 640px;
+    border-right: 1px solid var(--border);
+    overflow-y: auto;
+    flex-shrink: 0;
+  }
+  #request-filter-bar {
+    position: sticky; top: 0; z-index: 2;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+    padding: 6px 10px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  #request-filter-bar label {
+    font-size: 11px;
+    color: var(--text-dim);
+    text-transform: uppercase;
+  }
+  #model-filter {
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    border-radius: 3px;
+    padding: 3px 6px;
+    font: inherit;
+    font-size: 12px;
+  }
+  #config-select {
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    border-radius: 3px;
+    padding: 3px 6px;
+    font: inherit;
+    font-size: 12px;
+  }
+  #config-select:disabled { opacity: 0.5; cursor: default; }
+  #config-status { color: var(--text-dim); font-size: 11px; }
+  #config-status.err { color: var(--err); }
+  #config-progress-track {
+    width: 70px; height: 4px; background: #0d0e11; border-radius: 2px;
+    overflow: hidden; display: none; /* shown only while a model is actively loading */
+  }
+  #config-progress-fill {
+    height: 100%; background: var(--running);
+    transition: width 0.3s linear;
+  }
+  #clear-history-btn {
+    margin-left: auto;
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--text-dim);
+    border-radius: 3px;
+    padding: 3px 8px;
+    font: inherit;
+    font-size: 11px;
+    text-transform: uppercase;
+    cursor: pointer;
+  }
+  #clear-history-btn:hover { color: var(--err); border-color: var(--err); }
+  #clear-history-btn:disabled { opacity: 0.5; cursor: default; }
+  #delete-logs-btn {
+    background: transparent; border: 1px solid var(--border); color: var(--text-dim); border-radius: 3px;
+    padding: 3px 8px; font: inherit; font-size: 11px; text-transform: uppercase; cursor: pointer;
+  }
+  #delete-logs-btn:hover { color: var(--err); border-color: var(--err); }
+  #delete-logs-btn:disabled { opacity: 0.5; cursor: default; }
+  table { width: 100%; border-collapse: collapse; }
+  thead th {
+    position: sticky; top: 33px;
+    background: var(--panel);
+    text-align: left;
+    padding: 6px 10px;
+    font-size: 11px;
+    color: var(--text-dim);
+    text-transform: uppercase;
+    border-bottom: 1px solid var(--border);
+  }
+  tbody tr { cursor: pointer; border-bottom: 1px solid var(--border); }
+  tbody tr:hover { background: var(--panel-2); }
+  tbody tr.selected { background: #26314a; }
+  tbody td { padding: 6px 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 140px; }
+
+  .badge { padding: 1px 6px; border-radius: 3px; font-size: 10px; text-transform: uppercase; }
+  .badge.done { background: rgba(53,201,138,0.15); color: var(--ok); }
+  .badge.error { background: rgba(239,90,90,0.15); color: var(--err); }
+  .badge.running { background: rgba(240,180,41,0.15); color: var(--running); }
+
+  #detail { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  #detail-empty { margin: auto; color: var(--text-dim); }
+  #detail-header {
+    padding: 10px 16px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    gap: 16px;
+    align-items: baseline;
+    flex-wrap: wrap;
+  }
+  #detail-header .field { color: var(--text-dim); }
+  #detail-header .field b { color: var(--text); font-weight: normal; }
+
+  #detail-body { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 16px; }
+  .section-label {
+    color: var(--text-dim); font-size: 11px; text-transform: uppercase;
+    margin-bottom: 6px; letter-spacing: 0.05em;
+  }
+  #prompt-box, #output-box {
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 10px 12px;
+    white-space: pre-wrap;
+    word-break: break-word;
+    line-height: 1.5;
+  }
+  #output-box .cursor { display: inline-block; width: 6px; height: 13px; background: var(--accent); vertical-align: middle; animation: blink 1s step-start infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+
+  .empty-note { color: var(--text-dim); text-align: center; padding: 24px; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>ollama<span>-o-</span>llama <span style="font-size:10px">debug dashboard</span></h1>
+  <a href="/cluster.html" style="color:var(--accent);font-size:12px;flex-shrink:0">cluster &rarr;</a>
+  <a href="/config.html" style="color:var(--accent);font-size:12px;flex-shrink:0">config &rarr;</a>
+  <div id="status-strip">
+    <div class="status-group"><span class="status-label">config</span><select id="config-select"><option value="">--</option></select><span id="config-status"></span><div id="config-progress-track"><div id="config-progress-fill" style="width:0%"></div></div></div>
+    <div class="status-group"><span class="status-label">models</span><div id="models-group" style="display:flex;gap:8px;"></div></div>
+    <div class="status-group"><span class="status-label">gpus</span><div id="gpus-group" style="display:flex;gap:8px;"></div></div>
+  </div>
+</header>
+
+<main>
+  <div id="request-list">
+    <div id="request-filter-bar">
+      <label for="model-filter">model</label>
+      <select id="model-filter">
+        <option value="">All</option>
+      </select>
+      <button id="clear-history-btn" title="Clear the in-memory request history (does not touch the on-disk JSONL audit log)">clear history</button>
+      <button id="delete-logs-btn" title="Delete the request log files on disk (logs/telemetry.jsonl and its rotated copies). This cannot be undone.">delete logs</button>
+    </div>
+    <table>
+      <thead>
+        <tr><th>started</th><th>kind</th><th>model</th><th>gpu</th><th>status</th><th>tok/s</th></tr>
+      </thead>
+      <tbody id="request-rows"></tbody>
+    </table>
+  </div>
+  <div id="detail">
+    <div id="detail-empty">Select a request to inspect it.</div>
+  </div>
+</main>
+
+<script>
+// From another computer, prompts and model controls need the admin token: offer to enter it when refused.
+(() => {
+  const save = t => { localStorage.setItem("adminToken", t); document.cookie = "admin_token=" + encodeURIComponent(t) + "; SameSite=Strict; path=/"; };
+  if (localStorage.getItem("adminToken")) save(localStorage.getItem("adminToken"));
+  const real = window.fetch.bind(window);
+  window.fetch = async (...args) => {
+    const resp = await real(...args);
+    if (resp.status === 403 && !document.getElementById("admin-token-btn")) {
+      const b = document.createElement("button");
+      b.id = "admin-token-btn"; b.textContent = "enter admin token to see requests and control models";
+      b.onclick = () => { const t = prompt("Admin token (stored in this browser only):"); if (t !== null) { save(t.trim()); location.reload(); } };
+      document.querySelector("header").appendChild(b);
+    }
+    return resp;
+  };
+})();
+const POLL_MS = 2000;
+let selectedId = null;
+let eventSource = null;
+let selectedModelFilter = ""; // "" = All (the default)
+// model name -> cuda_visible_devices, kept current by refreshModels()
+// below -- refreshRequests()/renderDetail() read this to show which GPU
+// actually serviced a given request, most useful for a load-balancer
+// group where telemetry records the real member (e.g. "import_a"), not
+// the group name a caller asked for ("import").
+let cudaByModel = {};
+
+function fmtTime(epochSeconds) {
+  if (epochSeconds == null) return "--";
+  return new Date(epochSeconds * 1000).toLocaleTimeString();
+}
+
+function fmtDuration(seconds) {
+  if (seconds == null) return "--";
+  if (seconds < 60) return seconds.toFixed(1) + "s";
+  const m = Math.floor(seconds / 60), s = Math.round(seconds % 60);
+  return `${m}m${s}s`;
+}
+
+function fmtToksPerSec(v) {
+  return v == null ? "--" : v.toFixed(1);
+}
+
+// One color per GPU index -- lets a model's identity text (see
+// instanceTextColor below) match the GPU chip it actually runs on, so
+// the association is visible at a glance. Deliberately excludes red:
+// red is reserved for a CPU-only model so "red" always means "this
+// one's on the CPU", never "this one's on some GPU".
+const GPU_COLORS = ["#5b9dff", "#c792ea", "#4fd1c5", "#f0b429", "#ff8a65", "#84cc16"];
+function gpuColor(index) {
+  return GPU_COLORS[index % GPU_COLORS.length];
+}
+
+// A model's cuda_visible_devices (from /router/models) -> the GPU
+// indices it actually spans, as ints -- [] for the explicit CPU-only
+// sentinel ("", see ModelConfig.cuda_visible_devices' own docstring in
+// router/models.py), null for "not declared, GPU assignment unknown".
+function gpuIndices(cudaVisibleDevices) {
+  if (cudaVisibleDevices === "") return [];
+  if (!cudaVisibleDevices) return null;
+  return cudaVisibleDevices.split(",")
+    .map(s => parseInt(s.trim(), 10))
+    .filter(n => !Number.isNaN(n));
+}
+
+// "0" -> "GPU 0", "0,1" -> "GPU 0,1", "" -> "CPU", null/undefined
+// (model unknown to /router/models yet, e.g. right after startup before
+// the first refreshModels() poll resolves) -> "--".
+function gpuLabel(cudaVisibleDevices) {
+  if (cudaVisibleDevices === "") return "CPU";
+  if (!cudaVisibleDevices) return "--";
+  return "GPU " + cudaVisibleDevices;
+}
+
+// Colors a role's MODEL-IDENTITY text (e.g. "phi-4-Q4_K") by which real
+// GPU/CPU binding it's an INSTANCE of -- not by the GGUF file alone.
+// import_a (GPU 0) and import_b (GPU 1) both display "phi-4-Q4_K", the
+// identical filename, but they're two separate llama-server processes
+// (this router never shares one process across two role names -- see
+// ProcessManager) -- so they get DIFFERENT colors here, matching GPU
+// 0's/GPU 1's own established color respectively. Two role names would
+// only ever get the SAME color if they share the exact same GPU
+// binding, which really would make them interchangeable instances.
+// "" (CPU) is always red -- the one reserved case (see gpuLabel). A
+// single GPU reuses that GPU's own color from GPU_COLORS, so it matches
+// that GPU chip exactly. A SET of 2+ GPUs (one process spanning
+// several cards) gets its own dedicated solid color -- not a blend --
+// per unique combination, stable across polls.
+const INSTANCE_COMBO_COLORS = ["#fbbf24", "#38bdf8", "#a3e635", "#f472b6", "#fb923c", "#34d399"];
+const instanceColorByGpuSet = new Map();
+function instanceTextColor(cudaVisibleDevices) {
+  if (cudaVisibleDevices === "") return "var(--err)";
+  const indices = gpuIndices(cudaVisibleDevices);
+  if (!indices || indices.length === 0) return null;
+  if (indices.length === 1) return gpuColor(indices[0]);
+  if (!instanceColorByGpuSet.has(cudaVisibleDevices)) {
+    instanceColorByGpuSet.set(cudaVisibleDevices, INSTANCE_COMBO_COLORS[instanceColorByGpuSet.size % INSTANCE_COMBO_COLORS.length]);
+  }
+  return instanceColorByGpuSet.get(cudaVisibleDevices);
+}
+
+// "/srv/models/phi-4/phi-4-Q4_K.gguf" -> "phi-4-Q4_K" -- router.yaml
+// is free to name a role by purpose ("import_a") rather than by model,
+// so this is the only way to see which real weights actually answer to
+// that name without reading router.yaml directly.
+function ggufDisplayName(gguf) {
+  if (!gguf) return "unknown";
+  return gguf.split("/").pop().replace(/\.gguf$/i, "");
+}
+
+function promptText(prompt) {
+  if (prompt == null) return "";
+  if (typeof prompt === "string") return prompt;
+  if (Array.isArray(prompt)) {
+    return prompt.map(m => `[${m.role}] ${m.content}`).join("\n\n");
+  }
+  return JSON.stringify(prompt, null, 2);
+}
+
+async function refreshModels() {
+  // /router/models lists every model router.yaml declares -- loaded or
+  // not -- with its live pin state, unlike /router/status which only
+  // reports currently-running processes. That's what lets a chip here
+  // offer "pin" (and load) a model that isn't up yet, not just "unpin"
+  // one that already is.
+  let data;
+  try {
+    const resp = await fetch("/router/models");
+    data = await resp.json();
+  } catch (e) {
+    document.getElementById("models-group").innerHTML = `<span style="color:var(--err)">router unreachable</span>`;
+    return;
+  }
+  const models = data.models || [];
+  cudaByModel = {};
+  models.forEach(m => { cudaByModel[m.model] = m.cuda_visible_devices; });
+
+  // Only currently-loaded models get a chip in the header strip -- an
+  // unloaded model (most of them, most of the time: a setup can declare
+  // many models that are never all loaded
+  // at once, see router.yaml's `configurations:`) added nothing but a
+  // "not loaded" chip taking up header space for something the viewer
+  // can't act on anyway (pin-and-load is still one click away via
+  // /router/models -- this just isn't the header's job). The model-
+  // filter dropdown below (populateModelFilter) still lists every
+  // declared model, loaded or not, since past request history can
+  // reference one that isn't loaded anymore.
+  const loadedModels = models.filter(m => m.loaded);
+  document.getElementById("models-group").innerHTML = loadedModels.length
+    ? loadedModels.map(m => {
+        // loaded=true but healthy=false: the process exists but hasn't
+        // passed its first /health check yet -- still loading weights,
+        // can't serve a request. Distinct from "not loaded" (no process
+        // at all) and from a normal ready state -- see ServerHandle.
+        // healthy's own docstring in router/process_manager.py for why
+        // this needed adding: a big model (or one loading under real
+        // GPU/disk contention during a configuration switch) can take
+        // tens of seconds here, and treating "process exists" as
+        // "ready" gave no visibility into that real wait.
+        const isLoading = m.healthy === false; // every model reaching here is already loaded=true (see loadedModels filter above)
+        let note;
+        if (isLoading) {
+          note = "loading...";
+        } else if (m.pinned) {
+          note = "pinned";
+        } else {
+          const idleLeft = Math.max(0, (m.idle_timeout_seconds || 0) - (m.idle_for_seconds || 0));
+          note = `idle ${fmtDuration(m.idle_for_seconds)} / evicts in ${fmtDuration(idleLeft)}`;
+        }
+        const action = m.pinned ? "unpin" : "pin";
+        const instanceColor = m.pinned ? instanceTextColor(m.cuda_visible_devices) : null;
+        return `<div class="model-chip ${m.pinned ? "always-on" : ""} ${isLoading ? "loading" : ""}">
+          <span class="dot"></span><span>${m.model}</span>
+          <span class="model-identity" title="${escapeHtml(m.gguf || "")} on ${gpuLabel(m.cuda_visible_devices)}" style="${instanceColor ? `color:${instanceColor}` : ""}">${ggufDisplayName(m.gguf)}</span>
+          <span style="color:var(--text-dim)">${note}</span>
+          <button class="pin-btn" data-model="${m.model}" data-action="${action}" ${isLoading ? "disabled" : ""}>${action}</button>
+        </div>`;
+      }).join("")
+    : `<span style="color:var(--text-dim)">no models loaded</span>`;
+
+  document.querySelectorAll(".pin-btn").forEach(btn => {
+    btn.addEventListener("click", async () => {
+      btn.disabled = true;
+      try {
+        await fetch(`/router/models/${btn.dataset.model}/${btn.dataset.action}`, { method: "POST" });
+      } finally {
+        refreshModels();
+      }
+    });
+  });
+
+  populateModelFilter(models.map(m => m.model));
+}
+
+function populateModelFilter(modelNames) {
+  const select = document.getElementById("model-filter");
+  // Rebuild only if the option set actually changed -- rebuilding every
+  // poll (even to the same options) would reset the user's current
+  // selection/dropdown-open state under them.
+  const current = Array.from(select.options).map(o => o.value).slice(1); // skip "All"
+  const next = [...modelNames].sort();
+  if (current.length === next.length && current.every((v, i) => v === next[i])) return;
+
+  const previousValue = select.value;
+  select.innerHTML = `<option value="">All</option>` + next.map(m => `<option value="${m}">${m}</option>`).join("");
+  // Keep the user's selection if that model still exists; otherwise
+  // fall back to "All" (the default) rather than silently picking
+  // something else.
+  select.value = next.includes(previousValue) ? previousValue : "";
+  selectedModelFilter = select.value;
+}
+
+// Not "no configurations declared" -- true only while a switch this
+// dashboard itself kicked off is in flight, so refreshConfigurations()'s
+// own poll doesn't stomp the select back to the old value mid-request
+// (activation can take up to activation_health_timeout PER model --
+// router/process_manager.py's ProcessManager -- not an instant flip) or
+// fight the user's own in-progress selection.
+let configSwitchInFlight = false;
+// Fast-poll timer id while a switch is in flight -- see the "change"
+// handler below. null when no switch is running.
+let activationPollTimer = null;
+const ACTIVATION_POLL_MS = 700; // tighter than the normal 2s poll -- a switch is exactly when the user most wants to see it move
+
+// Renders GET /router/configurations' `activation` field (see
+// ProcessManager.activation_status's own docstring) into the status
+// line -- "activating coding: loaded narrator, loading import_a
+// (2/4)..." -- so a switch that's legitimately taking tens of seconds
+// (a big model, or contention with something else on the GPU) reads as
+// "in progress" rather than "stuck"/"timed out". Called both by the
+// normal 2s poll and by the tighter one the "change" handler starts.
+function fmtBytes(n) {
+  if (n == null) return null;
+  return (n / (1024 ** 3)).toFixed(1) + "GB";
+}
+
+function renderActivationStatus(activation) {
+  const status = document.getElementById("config-status");
+  const track = document.getElementById("config-progress-track");
+  const fill = document.getElementById("config-progress-fill");
+  if (!activation) {
+    status.className = "";
+    track.style.display = "none";
+    return;
+  }
+  if (activation.status === "activating") {
+    const total = activation.target_models.length;
+    const done = activation.loaded.length;
+    status.className = "";
+    if (activation.current_elapsed_seconds != null) {
+      // llama-server's /health gives no real load-percentage (its
+      // 503-while-loading body is a static message, no byte progress --
+      // see ProcessManager.activation_status's own docstring for why),
+      // so elapsed-time-against-the-timeout-budget is the most honest
+      // signal actually available -- shown as "Ns elapsed", not a fake
+      // "%loaded", so it never claims more precision than it has.
+      const sizeNote = fmtBytes(activation.current_gguf_size_bytes) ? ` (${fmtBytes(activation.current_gguf_size_bytes)})` : "";
+      status.textContent = `activating ${activation.configuration}: loading ${activation.current}${sizeNote} -- ${fmtDuration(activation.current_elapsed_seconds)} elapsed (${done}/${total} done)`;
+      const pct = Math.min(100, 100 * activation.current_elapsed_seconds / activation.activation_timeout_seconds);
+      track.style.display = "";
+      fill.style.width = `${pct}%`;
+    } else {
+      const doing = activation.current ? ` ${activation.current}` : "";
+      status.textContent = `activating ${activation.configuration}:${doing} (${done}/${total})`;
+      track.style.display = "none";
+    }
+  } else if (activation.status === "error") {
+    status.className = "err";
+    status.textContent = `activation of ${activation.configuration} failed: ${activation.error}`;
+    track.style.display = "none";
+  } else if (activation.status === "done") {
+    status.className = "";
+    status.textContent = `active: ${activation.configuration}`;
+    track.style.display = "none";
+  }
+}
+
+async function refreshConfigurations() {
+  const select = document.getElementById("config-select");
+  const status = document.getElementById("config-status");
+
+  let data;
+  try {
+    const resp = await fetch("/router/configurations");
+    data = await resp.json();
+  } catch (e) {
+    return; // same "router unreachable" case refreshModels/refreshGpus already surface
+  }
+  const configs = data.configurations || [];
+  if (configs.length === 0) {
+    // Feature not in use on this machine (no `configurations:` in
+    // router.yaml) -- hide the control entirely rather than show an
+    // empty/dead dropdown.
+    select.parentElement.style.display = "none";
+    return;
+  }
+  select.parentElement.style.display = "";
+
+  const names = configs.map(c => c.name).sort();
+  const currentOptions = Array.from(select.options).map(o => o.value);
+  if (currentOptions.length !== names.length || !names.every((n, i) => n === currentOptions[i])) {
+    select.innerHTML = names.map(n => `<option value="${n}">${n}</option>`).join("");
+  }
+  // Never stomp the select while THIS dashboard has a switch in flight
+  // -- it's already showing the target the user picked, and a normal
+  // poll landing mid-switch would otherwise flip it back to the still-
+  // outgoing configuration for a moment.
+  if (!configSwitchInFlight && data.active && select.value !== data.active) {
+    select.value = data.active;
+  }
+  if (data.activation) {
+    renderActivationStatus(data.activation);
+  } else {
+    status.textContent = data.active ? "" : "no configuration active yet";
+    status.className = "";
+  }
+}
+
+document.getElementById("config-select").addEventListener("change", async (e) => {
+  const select = e.target;
+  const status = document.getElementById("config-status");
+  const target = select.value;
+  configSwitchInFlight = true;
+  select.disabled = true;
+  status.className = "";
+  status.textContent = `activating ${target}...`;
+
+  // Poll faster than the normal 2s cadence for the duration of the
+  // switch, refreshing model chips too so their "loading" dots (see
+  // refreshModels' isLoading) track the switch model-by-model instead
+  // of only updating once the whole thing finishes.
+  activationPollTimer = setInterval(async () => {
+    const resp = await fetch("/router/configurations").catch(() => null);
+    if (!resp) return;
+    const data = await resp.json();
+    if (data.activation) renderActivationStatus(data.activation);
+    refreshModels();
+    refreshGpus();
+  }, ACTIVATION_POLL_MS);
+
+  try {
+    const resp = await fetch(`/router/configurations/${encodeURIComponent(target)}/activate`, { method: "POST" });
+    if (!resp.ok) {
+      const body = await resp.json().catch(() => ({}));
+      status.className = "err";
+      status.textContent = body.error || `activation failed (${resp.status})`;
+    } else {
+      status.textContent = `active: ${target}`;
+    }
+  } catch (err) {
+    status.className = "err";
+    status.textContent = "router unreachable";
+  } finally {
+    clearInterval(activationPollTimer);
+    activationPollTimer = null;
+    select.disabled = false;
+    configSwitchInFlight = false;
+    refreshModels();
+    refreshGpus();
+    refreshConfigurations();
+  }
+});
+
+async function refreshGpus() {
+  let data;
+  try {
+    const resp = await fetch("/router/status");
+    data = await resp.json();
+  } catch (e) {
+    document.getElementById("gpus-group").innerHTML = `<span style="color:var(--err)">router unreachable</span>`;
+    return;
+  }
+  const gpus = data.gpus || [];
+
+  document.getElementById("gpus-group").innerHTML = gpus.map(g => {
+    const pct = g.memory_total_mib ? Math.round(100 * g.memory_used_mib / g.memory_total_mib) : 0;
+    return `<div class="gpu-chip">
+      <div style="color:${gpuColor(g.index)}">GPU ${g.index} · ${g.name}</div>
+      <div class="gpu-bar-track"><div class="gpu-bar-fill" style="width:${pct}%;background:${gpuColor(g.index)}"></div></div>
+      <div style="color:var(--text-dim)">${g.memory_used_mib} / ${g.memory_total_mib} MiB</div>
+    </div>`;
+  }).join("");
+}
+
+async function refreshRequests() {
+  let data;
+  try {
+    const resp = await fetch("/router/requests?limit=100");
+    data = await resp.json();
+  } catch (e) {
+    return;
+  }
+  const allRows = data.requests || [];
+  const rows = selectedModelFilter ? allRows.filter(r => r.model === selectedModelFilter) : allRows;
+  const tbody = document.getElementById("request-rows");
+
+  if (rows.length === 0) {
+    const msg = allRows.length === 0
+      ? "no requests recorded yet"
+      : `no requests for "${selectedModelFilter}"`;
+    tbody.innerHTML = `<tr><td colspan="6" class="empty-note">${msg}</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = rows.map(r => {
+    const cuda = cudaByModel[r.model];
+    const instanceColor = instanceTextColor(cuda);
+    return `
+    <tr data-id="${r.id}" class="${r.id === selectedId ? "selected" : ""}">
+      <td>${fmtTime(r.started_at)}</td>
+      <td>${r.kind}</td>
+      <td style="${instanceColor ? `color:${instanceColor}` : ""}">${r.model}</td>
+      <td>${gpuLabel(cuda)}</td>
+      <td><span class="badge ${r.status}">${r.status}</span></td>
+      <td>${fmtToksPerSec(r.tokens_per_second)}</td>
+    </tr>
+  `;
+  }).join("");
+
+  tbody.querySelectorAll("tr[data-id]").forEach(tr => {
+    tr.addEventListener("click", () => selectRequest(tr.dataset.id));
+  });
+}
+
+async function selectRequest(id) {
+  selectedId = id;
+  refreshRequests(); // re-render to update the "selected" row highlight
+
+  if (eventSource) {
+    eventSource.close();
+    eventSource = null;
+  }
+
+  const resp = await fetch(`/router/requests/${id}`);
+  if (!resp.ok) {
+    document.getElementById("detail").innerHTML = `<div id="detail-empty">Request not found (evicted from the ring buffer?).</div>`;
+    return;
+  }
+  const detail = await resp.json();
+  // For a running request, the SSE stream below replays every buffered
+  // chunk itself (server-side, from the same authoritative record) before
+  // following live ones -- so the initial render here must leave the
+  // output empty rather than pre-populating it, or every already-buffered
+  // chunk would end up rendered twice (once here, once via replay).
+  renderDetail(detail, /* includeChunks */ detail.status !== "running");
+
+  if (detail.status === "running") {
+    tailLive(id);
+  }
+}
+
+function renderDetail(detail, includeChunks = true) {
+  const outputText = includeChunks ? (detail.chunks || []).map(c => c.text).join("") : "";
+  const detailInstanceColor = instanceTextColor(cudaByModel[detail.model]);
+  document.getElementById("detail").innerHTML = `
+    <div id="detail-header">
+      <div class="field">id <b>${detail.id}</b></div>
+      <div class="field">model <b style="${detailInstanceColor ? `color:${detailInstanceColor}` : ""}">${detail.model}</b></div>
+      <div class="field">gpu <b>${gpuLabel(cudaByModel[detail.model])}</b></div>
+      <div class="field">kind <b>${detail.kind}</b></div>
+      <div class="field">status <b><span class="badge ${detail.status}">${detail.status}</span></b></div>
+      <div class="field">tok/s <b>${fmtToksPerSec(detail.tokens_per_second)}</b></div>
+      ${detail.error ? `<div class="field" style="color:var(--err)">error <b>${detail.error}</b></div>` : ""}
+    </div>
+    <div id="detail-body">
+      <div>
+        <div class="section-label">prompt in</div>
+        <div id="prompt-box">${escapeHtml(promptText(detail.prompt))}</div>
+      </div>
+      <div>
+        <div class="section-label">tokens out (${detail.chunk_count})</div>
+        <div id="output-box">${escapeHtml(outputText)}${detail.status === "running" ? '<span class="cursor"></span>' : ""}</div>
+      </div>
+    </div>
+  `;
+}
+
+function tailLive(id) {
+  eventSource = new EventSource(`/router/requests/${id}/stream`);
+  const outputBox = document.getElementById("output-box");
+
+  eventSource.onmessage = (evt) => {
+    const event = JSON.parse(evt.data);
+    if (event.type === "chunk") {
+      if (outputBox) {
+        const cursor = outputBox.querySelector(".cursor");
+        const textNode = document.createTextNode(event.text);
+        outputBox.insertBefore(textNode, cursor);
+      }
+    } else if (event.type === "done") {
+      eventSource.close();
+      eventSource = null;
+      // Pull the final authoritative record (status/tok-s/error) rather
+      // than trying to patch the DOM in place.
+      fetch(`/router/requests/${id}`).then(r => r.json()).then(detail => {
+        if (id === selectedId) renderDetail(detail);
+        refreshRequests();
+      });
+    }
+  };
+  eventSource.onerror = () => {
+    // Router restarted, or the request was evicted mid-stream -- stop
+    // trying rather than let EventSource retry forever against a
+    // request id that will never come back.
+    if (eventSource) { eventSource.close(); eventSource = null; }
+  };
+}
+
+function escapeHtml(s) {
+  const div = document.createElement("div");
+  div.textContent = s;
+  return div.innerHTML;
+}
+
+document.getElementById("model-filter").addEventListener("change", (e) => {
+  selectedModelFilter = e.target.value;
+  refreshRequests();
+});
+
+document.getElementById("clear-history-btn").addEventListener("click", async () => {
+  const btn = document.getElementById("clear-history-btn");
+  btn.disabled = true;
+  try {
+    await fetch("/router/requests/clear", { method: "POST" });
+    // A cleared request currently selected/streamed no longer exists --
+    // drop the live view rather than leave it pointing at a dead id.
+    if (eventSource) { eventSource.close(); eventSource = null; }
+    selectedId = null;
+    document.getElementById("detail").innerHTML = `<div id="detail-empty">Select a request to inspect it.</div>`;
+    await refreshRequests();
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+// Cleanup of the on-disk request log: shows its size, asks before deleting. The server only allows it from the
+// router's own machine (or with the admin token), so from another PC it reports why instead of deleting.
+async function refreshLogSize() {
+  const btn = document.getElementById("delete-logs-btn");
+  try {
+    const u = await (await fetch("/router/logs")).json();
+    const mb = u.total_bytes / 1048576;
+    btn.textContent = "delete logs (" + (mb >= 1 ? mb.toFixed(0) + " MB" : Math.round(u.total_bytes / 1024) + " KB") + ")";
+    btn.dataset.files = u.files.length;
+    btn.dataset.bytes = u.total_bytes;
+  } catch (e) { /* leave the label as it was */ }
+}
+document.getElementById("delete-logs-btn").addEventListener("click", async () => {
+  const btn = document.getElementById("delete-logs-btn");
+  const n = btn.dataset.files || "?", mb = (Number(btn.dataset.bytes || 0) / 1048576).toFixed(1);
+  if (!confirm("Delete the request log files on disk (" + n + " file(s), " + mb + " MB)? This is the audit log and cannot be undone.")) return;
+  btn.disabled = true;
+  try {
+    const headers = {"content-type": "application/json"};
+    const tok = localStorage.getItem("adminToken");
+    if (tok) headers["X-Admin-Token"] = tok;
+    const r = await fetch("/router/logs/purge", { method: "POST", headers });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) alert(d.error || ("Could not delete: " + r.status));
+    else alert("Deleted " + d.deleted_files + " file(s), freed " + (d.freed_bytes / 1048576).toFixed(1) + " MB.");
+  } finally {
+    btn.disabled = false;
+    refreshLogSize();
+  }
+});
+
+refreshLogSize();
+setInterval(refreshLogSize, 60000);
+refreshModels();
+refreshGpus();
+refreshConfigurations();
+refreshRequests();
+setInterval(refreshModels, POLL_MS);
+setInterval(refreshGpus, POLL_MS);
+setInterval(refreshConfigurations, POLL_MS);
+setInterval(() => { if (!eventSource) refreshRequests(); }, POLL_MS);
+</script>
+
+</body>
+</html>

@@ -1,0 +1,23 @@
+# systemd unit. install.sh fills in User, Group and the paths; by hand, edit them, copy to
+# /etc/systemd/system/ollama-o-llama.service, then: sudo systemctl daemon-reload && sudo systemctl enable --now ollama-o-llama
+[Unit]
+Description=ollama-o-llama - Ollama-compatible router for llama.cpp
+After=network.target
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=youruser
+Group=youruser
+WorkingDirectory=/path/to/ollama-o-llama
+ExecStart=/path/to/ollama-o-llama/.venv/bin/python -m router.main router.yaml
+# Needed only for qwen35moe models on the KMIC P100 fork (long answers crash without it):
+#Environment=GGML_CUDA_GDN_GATHER=0
+Restart=on-failure
+RestartSec=5
+# Preloaded models load before the router answers; allow for slow disks.
+TimeoutStartSec=180
+
+[Install]
+WantedBy=multi-user.target
